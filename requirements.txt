@@ -1,0 +1,10 @@
+# Install PyTorch first with the CUDA build matching your system:
+# https://pytorch.org/get-started/locally/
+torch>=2.2
+torchvision>=0.17
+numpy>=1.26
+pandas>=2.1
+matplotlib>=3.8
+psutil>=5.9
+jupyterlab>=4.0
+ipykernel>=6.25
