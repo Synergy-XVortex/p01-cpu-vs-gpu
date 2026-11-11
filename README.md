@@ -101,10 +101,31 @@ Avant l'exécution de référence sur un PC portable : brancher le secteur, acti
 | `architecture_cards.csv` | Mini-fiches d'architecture et conformité au cahier des charges |
 | `figures/*.png` | Latence, throughput, speedup et décomposition des temps |
 
+## Résultats de référence
+
+Exécution du 11 novembre 2026 sur un PC portable : Intel Core Ultra 9 185H, NVIDIA GeForce RTX 4060 Laptop GPU (8 Go), 31,4 Go de RAM, Windows 11, PyTorch 2.15.0, CUDA 13.2, FP32.
+
+| | `small_cnn` | `resnet18` |
+| --- | --- | --- |
+| Paramètres | 620 362 | 11 173 962 |
+| MACs par image | 10,8 M | 555,4 M |
+| Taille FP32 | 2,37 Mo | 42,63 Mo |
+| Accuracy de test | 78,05 % | 85,15 % |
+| Latence p95 à batch 1, CPU / GPU | 0,98 ms / 1,28 ms | 7,25 ms / 5,68 ms |
+| Speedup GPU à batch 1 (bout en bout) | 0,73 | 1,58 |
+| Batch size à partir duquel le GPU est plus rapide | 8 | 1 |
+| Speedup maximal (bout en bout) | 11,3 au batch 128 | 18,3 au batch 128 |
+
+![Speedup CPU/GPU selon le batch size](results/figures/speedup.png)
+
+Conclusion : pour le cas temps réel (une image à la fois), le petit CNN sur CPU respecte le cahier des charges et le GPU n'apporte rien. Le GPU devient pertinent à partir d'un batch de 8 images pour le petit CNN, et dès la première image pour ResNet-18, qui dépasse en revanche la limite de taille.
+
+Les mesures du petit CNN, inférieures à la milliseconde, varient fortement entre les deux passages du balayage ; l'analyse complète et les limites sont dans la section 8 du notebook.
+
 ## État d'avancement
 
 - [x] Cadrage et protocole
 - [x] Code : données, modèles, entraînement, outil de mesure, balayage, tableaux et graphiques
-- [ ] Exécution de référence sur la machine de mesure et ajout de `results/` au dépôt
-- [ ] Analyse, architecture de déploiement, monitoring et conclusion (section 8 du notebook)
+- [x] Exécution de référence sur la machine de mesure et ajout de `results/` au dépôt
+- [x] Analyse, architecture de déploiement, monitoring et conclusion (section 8 du notebook)
 - [ ] Rapport court
