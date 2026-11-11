@@ -1,0 +1,17 @@
+{
+  "python": "3.14.3",
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpu": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+  "cpu_physical_cores": 16,
+  "cpu_logical_cores": 22,
+  "torch_cpu_threads": 16,
+  "ram_total_gb": 31.4,
+  "torch": "2.15.0+cu132",
+  "torchvision": "0.29.2+cu132",
+  "numeric_precision": "FP32",
+  "cuda_available": true,
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "gpu_memory_total_gb": 8.0,
+  "cuda": "13.2",
+  "cudnn": 92600
+}

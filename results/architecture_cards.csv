@@ -1,0 +1,11 @@
+,small_cnn,resnet18
+Paramètres,620362,11173962
+MACs par image (M),10.8,555.4
+Taille estimée FP32 (Mo),2.37,42.63
+Taille du fichier (Mo),2.37,42.7
+Accuracy test,0.7805,0.8515
+Contrainte taille OK,True,False
+Latence p95 batch 1 CPU (ms),0.983,7.251
+Contrainte latence CPU OK,True,True
+Latence p95 batch 1 GPU (ms),1.281,5.68
+Contrainte latence GPU OK,True,True

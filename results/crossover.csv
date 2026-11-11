@@ -1,0 +1,5 @@
+model,scope,crossover_batch_size,max_speedup,batch_size_at_max_speedup
+resnet18,end_to_end,1,18.26507525956906,128
+resnet18,model_only,1,18.974231470246895,128
+small_cnn,end_to_end,8,11.288951734242094,128
+small_cnn,model_only,8,17.521998037917083,128
