@@ -28,7 +28,14 @@ import pandas as pd
 import torchvision
 
 from p01.errors import InvalidInputError
-from p01.monitoring import MonitoringThresholds, burn_cpu, simulate_sensor_drift, summarize_window
+from p01.monitoring import (
+    MonitoringThresholds,
+    burn_cpu,
+    class_distribution,
+    simulate_sensor_drift,
+    summarize_window,
+    total_variation_distance,
+)
 from p01.pipeline import InferencePipeline, default_checkpoint_path
 
 PHASES = ("reference", "nominal", "drift_simulated", "cpu_contention", "invalid_inputs")
@@ -90,23 +97,43 @@ def run_phase(pipeline: InferencePipeline, phase: str, images: np.ndarray, seed:
     return serve(pipeline, phase, images, no_invalid)
 
 
+def rolling_class_shift(log: pd.DataFrame, reference: pd.DataFrame, window: int) -> pd.Series:
+    """Total variation distance between the last `window` predictions and the reference window."""
+    reference_distribution = class_distribution(reference["class_index"])
+    predicted = log["class_index"]
+    shifts = [
+        total_variation_distance(reference_distribution, class_distribution(predicted.iloc[end - window : end].dropna()))
+        if end >= window
+        else np.nan
+        for end in range(1, len(log) + 1)
+    ]
+    return pd.Series(shifts, index=log.index)
+
+
 def plot_log(log: pd.DataFrame, thresholds: MonitoringThresholds, output_path: Path) -> None:
     log = log.reset_index(drop=True)
-    figure, (latency_axis, confidence_axis) = plt.subplots(2, 1, figsize=(11, 6), sharex=True)
-    latency_axis.plot(log.index, log["latency_ms"], linewidth=0.6)
-    latency_axis.axhline(thresholds.latency_p95_warning_ms, color="orange", linestyle="--", label="Avertissement p95 (5 ms)")
+    succeeded = log[log["status"] == "ok"]
+    reference = succeeded[succeeded["phase"] == "reference"]
+    window = 100
+
+    figure, (latency_axis, shift_axis) = plt.subplots(2, 1, figsize=(11, 6), sharex=True)
+    latency_axis.plot(succeeded.index, succeeded["latency_ms"], linewidth=0.6)
+    latency_axis.axhline(thresholds.latency_p95_warning_ms, color="orange", linestyle="--", label="Avertissement (5 ms)")
+    latency_axis.axhline(thresholds.latency_p95_alert_ms, color="red", linestyle="--", label="Alerte (50 ms)")
     latency_axis.set_yscale("log")
-    latency_axis.set_ylabel("Latence (ms)")
+    latency_axis.set_ylabel("Latence par requête (ms)")
     latency_axis.legend(loc="upper left")
-    rolling_confidence = log["confidence"].rolling(50, min_periods=10).mean()
-    confidence_axis.plot(log.index, rolling_confidence)
-    confidence_axis.set_ylabel("Confiance moyenne (fenêtre 50)")
-    confidence_axis.set_xlabel("Requête")
-    for axis in (latency_axis, confidence_axis):
+
+    shift_axis.plot(log.index, rolling_class_shift(log, reference, window))
+    shift_axis.axhline(thresholds.class_shift_alert, color="red", linestyle="--", label="Seuil d'alerte")
+    shift_axis.set_ylabel(f"Déplacement des classes\n(TVD, fenêtre {window})")
+    shift_axis.set_xlabel("Requête")
+    shift_axis.legend(loc="center left")
+    for axis in (latency_axis, shift_axis):
         for phase, rows in log.groupby("phase", sort=False):
             axis.axvline(rows.index.min(), color="grey", linewidth=0.5)
-            if axis is confidence_axis:
-                axis.text(rows.index.min() + 5, axis.get_ylim()[0], phase, fontsize=8, va="bottom")
+            if axis is shift_axis:
+                axis.text(rows.index.min() + 5, axis.get_ylim()[1], phase, fontsize=8, va="top")
     figure.suptitle("Scénario de monitoring : small_cnn sur CPU, une image par requête")
     figure.tight_layout()
     figure.savefig(output_path, dpi=120)

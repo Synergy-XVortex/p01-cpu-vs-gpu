@@ -9,7 +9,7 @@
 
 **Question traitée :** à partir de quelle charge de calcul un GPU devient-il réellement pertinent pour classer des images, et pourquoi ?
 
-**Réponse courte :** sur la machine de mesure, le GPU devient plus rapide à partir d'un batch de 8 images pour un petit CNN, et dès la première image pour ResNet-18. Pour le cas temps réel visé (une image à la fois), l'architecture retenue est le **petit CNN sur CPU** : toutes ses cibles sont atteintes, et le GPU y serait plus lent (speedup 0,73). Détails : [Décision](#11-décision-darchitecture).
+**Réponse courte :** sur la machine de mesure, le GPU devient plus rapide à partir d'un batch de 8 images pour un petit CNN, et dès la première image pour ResNet-18. Pour le cas temps réel visé (une image à la fois), l'architecture retenue est le **petit CNN sur CPU** : toutes ses cibles sont atteintes, et le GPU n'y apporte rien (speedup de 0,73 dans l'étude, de 1,22 au benchmark réduit : un écart sous la précision des mesures). Détails : [Décision](#11-décision-darchitecture).
 
 ## Sommaire
 
@@ -223,6 +223,16 @@ La « solution optimisée » étudiée est le passage au GPU combiné au batchin
 
 Autres figures : [latence par batch](results/figures/latency_per_batch.png), [latence par image](results/figures/latency_per_image.png), [débit](results/figures/throughput.png), [décomposition des temps](results/figures/stage_breakdown.png).
 
+**Benchmark réduit du 15/12/2026** ([`results/quick_benchmark.csv`](results/quick_benchmark.csv), `small_cnn`, pipeline de déploiement, 30 mesures) :
+
+| Batch | CPU médiane / p95 (ms) | GPU médiane / p95 (ms) | Speedup (moyennes) |
+| --- | --- | --- | --- |
+| 1 | 0,84 / 1,19 | 0,67 / 1,40 | 1,22 |
+| 8 | 2,13 / 3,12 | 0,85 / 1,28 | 2,44 |
+| 32 | 3,43 / 4,12 | 1,28 / 1,54 | 2,59 |
+
+Il confirme l'ordre de grandeur des latences mais **pas** le désavantage du GPU à batch 1 : cette fois le GPU est légèrement plus rapide (×1,22 contre ×0,73 dans l'étude). Les deux mesures diffèrent par leur périmètre (le pipeline calcule en plus un softmax, et les images sont aléatoires) et surtout par leur instabilité : à moins d'une milliseconde, l'écart entre CPU et GPU est du même ordre que la variabilité déjà constatée entre les deux passages du balayage (section 12). La conclusion robuste reste qu'à batch 1, CPU et GPU sont équivalents pour ce modèle, et que le GPU ne prend un net avantage qu'à partir d'environ 8 images.
+
 **Goulot d'étranglement.** Sur CPU, la passe avant représente plus de 91 % du temps : le système est limité par le calcul. Sur GPU à batch 1, c'est le coût fixe de lancement des noyaux qui domine. Avec `small_cnn` à grand batch sur GPU, le prétraitement CPU et les transferts atteignent 41 % du temps : le goulot sort du modèle. Analyse détaillée, débit effectif en GFLOP/s et lecture roofline : sections 8.2 et 8.3 du notebook.
 
 **Gains et pertes.** Le GPU multiplie le débit de `small_cnn` par 11 au batch 128, mais seulement si l'on accepte d'attendre 128 images : avec une caméra à 30 images/s, même un batch de 8 ajoute jusqu'à 233 ms d'attente, plus de quatre fois la contrainte de 50 ms. `resnet18` gagne 7,1 points d'accuracy mais pèse 18 fois plus et dépasse la limite de 10 Mo.
@@ -241,12 +251,24 @@ Le pipeline de `src/p01/pipeline.py` sépare les quatre étapes de l'architectur
 **Interface.** La CLI `python -m app.predict` prend un ou plusieurs fichiers image et renvoie classe, confiance et latence, en texte ou en JSON. Codes de sortie : 0 succès, 2 entrée invalide, 3 problème de modèle ou de matériel.
 
 ```text
-$ python -m app.predict examples/cat.png --json
+$ python -m app.predict examples/cat.png --json        (sortie réelle du 15/12/2026, Windows)
 {
   "model": "small_cnn",
   "device": "cpu",
-  "latency_ms": {"preprocess": …, "inference": …, "postprocess": …, "total": …},
-  "predictions": [{"image": "examples/cat.png", "class": "cat", "class_index": 3, "confidence": …}]
+  "latency_ms": {
+    "preprocess": 0.35199999911128543,
+    "inference": 2.384299998084316,
+    "postprocess": 0.08850000085658394,
+    "total": 2.8247999980521854
+  },
+  "predictions": [
+    {
+      "image": "examples\\cat.png",
+      "class": "cat",
+      "class_index": 3,
+      "confidence": 0.8327059149742126
+    }
+  ]
 }
 
 $ python -m app.predict absent.png
@@ -279,9 +301,27 @@ Entrée invalide : Image file not found: absent.png        (code de sortie 2)
 | Déplacement des classes prédites | Distance de variation totale > 0,15 | Vérifier la scène et la caméra, comparer à un échantillon annoté |
 | Débit, mémoire du processus | Suivis, sans seuil d'alerte dans ce scénario | Anticiper la saturation et les fuites mémoire |
 
-**Résultats.** À compléter après l'exécution du scénario sur la machine de mesure : alertes levées par phase, extraites de [`results/monitoring_summary.csv`](results/monitoring_summary.csv), et figure [`results/figures/monitoring.png`](results/figures/monitoring.png). Journal brut : [`results/monitoring_log.csv`](results/monitoring_log.csv).
+**Résultats** (exécution du 15/12/2026 sur la machine de mesure, secteur branché, mode performance) — [`results/monitoring_summary.csv`](results/monitoring_summary.csv), journal brut [`results/monitoring_log.csv`](results/monitoring_log.csv) :
 
-Limites : la dérive est simulée sur des images CIFAR-10 dégradées, pas observée sur un flux réel ; les seuils de dérive sont des propositions qui devraient être calibrées sur un flux de production, en mesurant le taux de faux positifs.
+| Phase | Latence p50 / p95 (ms) | Erreurs | Confiance moyenne | Déplacement des classes (TVD) | Alerte levée |
+| --- | --- | --- | --- | --- | --- |
+| `reference` | 0,61 / 1,05 | 0 % | 0,770 | 0 (référence) | Aucune |
+| `nominal` | 0,48 / 0,68 | 0 % | 0,790 | 0,068 | Aucune |
+| `drift_simulated` | 0,54 / 0,75 | 0 % | 0,808 | **0,774** | Déplacement des classes |
+| `cpu_contention` | 0,85 / **62,08** | 0 % | 0,793 | 0,078 | Latence p95 > 50 ms |
+| `invalid_inputs` | 0,37 / 0,65 | **5,2 %** | 0,775 | 0,049 | Taux d'erreurs |
+
+![Scénario de monitoring](results/figures/monitoring.png)
+
+Chaque anomalie provoquée lève l'alerte qui la concerne, et seulement celle-là ; la phase nominale n'en lève aucune.
+
+- **La dérive se voit dans les classes, pas dans la confiance.** Sur les images assombries et bruitées, le modèle classe 85 % des images en `frog` (423 sur 500), et sa confiance moyenne *augmente* (0,808 contre 0,770). L'hypothèse d'une baisse de confiance est donc fausse ici : un modèle peut se tromper avec assurance. La confiance seule ne suffit pas à détecter une dérive ; le suivi de la distribution des classes prédites est indispensable.
+- **La contention CPU agit par pics.** 77 requêtes sur 500 dépassent 5 ms (maximum 393 ms), concentrées sur les 320 premières requêtes de la phase ; la médiane reste à 0,85 ms. Le p95 (62 ms) viole bien la contrainte de 50 ms. La cause de la concentration des pics (démarrage des processus parasites, ordonnanceur Windows sur un processeur hybride) n'a pas été établie.
+- **Requêtes invalides** : 26 requêtes malformées sur 500 sont rejetées proprement (`InvalidInputError`) sans interrompre le service ; le taux de 5,2 % dépasse le seuil de 1 %.
+
+**Faux positifs.** Le seuil de 0,15 sur le déplacement des classes est évalué sur des fenêtres de 500 requêtes. Sur une fenêtre glissante de 100 requêtes (graphique du bas), le seul bruit d'échantillonnage le dépasse sur 20 % des positions de la phase nominale (maximum 0,21) : en production, il faudrait soit des fenêtres plus longues, soit un seuil plus élevé, au prix d'une détection plus tardive.
+
+Limites : la dérive est simulée sur des images CIFAR-10 dégradées, pas observée sur un flux réel ; les seuils sont des propositions à calibrer sur un flux de production.
 
 ## 9. Tableau KPI final
 
@@ -295,7 +335,7 @@ Configurations comparées, toutes en bout en bout à batch 1 (cas temps réel) :
 | Débit | ≥ 30 images/s | 1 722 images/s | 1 183 images/s | 274 images/s | Atteint | [`benchmark_summary.csv`](results/benchmark_summary.csv) | Mesuré |
 | Taille de l'artefact | < 10 Mo | 2,37 Mo | 2,37 Mo | 42,70 Mo | Atteint | [`model_summary.csv`](results/model_summary.csv) | Mesuré |
 | Mémoire pic (RSS processus) | ≤ 2 048 Mio | 1 811 Mio | 2 069 Mio + 5,8 Mio de VRAM | 1 749 Mio + 96 Mio de VRAM | Atteint | [`benchmark_summary.csv`](results/benchmark_summary.csv) | Mesuré |
-| Erreurs de service (flux nominal) | ≤ 1 % | À compléter après le scénario de monitoring | — | — | Non vérifié | [`monitoring_summary.csv`](results/monitoring_summary.csv) | Mesuré |
+| Erreurs de service (flux nominal) | ≤ 1 % | 0 % (0 sur 500 requêtes) | Non mesuré | Non mesuré | Atteint | [`monitoring_summary.csv`](results/monitoring_summary.csv) | Mesuré |
 
 La variante GPU dépasse la cible mémoire : le contexte CUDA ajoute environ 260 Mio au processus. `resnet18` dépasse la cible de taille. Le seuil de 10 Mo et les tailles suivent la même convention binaire (1 Mo = 1 024² octets).
 
@@ -308,15 +348,15 @@ La variante GPU dépasse la cible mémoire : le contexte CUDA ajoute environ 260
 | G2 · Profiling | PASS | [Protocole](#5-protocole-de-mesure-g2) ; [`benchmark_raw.csv`](results/benchmark_raw.csv) ; [`environment.json`](results/environment.json) ; `scripts/benchmark_quick.py` ; goulot : notebook section 8.3 |
 | G3 · Optimisation | PASS | [Résultats](#6-résultats-et-comparaison-cpugpu-g2-g3) ; [`comparison_cpu_gpu.csv`](results/comparison_cpu_gpu.csv) ; [`crossover.csv`](results/crossover.csv) ; figures |
 | G4 · Déploiement | PASS | [Déploiement](#7-déploiement-g4) ; `src/p01/pipeline.py` ; `app/predict.py` ; `tests/` ; `examples/` |
-| G5 · Monitoring | PARTIEL tant que le scénario n'a pas été exécuté sur la machine de mesure | [Monitoring](#8-monitoring-g5) ; `scripts/monitor.py` ; `tests/test_monitoring.py` ; `results/monitoring_*.csv` |
+| G5 · Monitoring | PASS | [Monitoring](#8-monitoring-g5) ; `scripts/monitor.py` ; [`monitoring_log.csv`](results/monitoring_log.csv) ; [`monitoring_summary.csv`](results/monitoring_summary.csv) ; [figure](results/figures/monitoring.png) ; `tests/test_monitoring.py` |
 | G6 · Décision | PASS | [Tableau KPI](#9-tableau-kpi-final) ; [Décision](#11-décision-darchitecture) ; schémas de la [section 2](#2-architecture) ; notebook section 8.6 |
 
 ## 11. Décision d'architecture
 
 **Architecture retenue pour le cas temps réel : `small_cnn` sur CPU, une image par requête, en Edge.**
 
-- Elle atteint toutes les cibles mesurées, avec une marge d'un facteur 50 sur la latence p95.
-- Le GPU n'apporte rien à batch 1 pour ce modèle (speedup 0,73) : il ajouterait du coût, de la consommation, environ 260 Mio de mémoire et une dépendance matérielle pour un résultat plus lent.
+- Elle atteint toutes les cibles, avec une marge d'un facteur 50 sur la latence p95.
+- Le GPU n'apporte rien à batch 1 pour ce modèle (speedup de 0,73 dans l'étude et de 1,22 au benchmark réduit, soit moins de 0,2 ms d'écart dans un sens ou dans l'autre) : il ajouterait du coût, de la consommation, environ 260 Mio de mémoire et une dépendance matérielle pour un résultat plus lent.
 - L'alternative `resnet18` sur GPU est plus précise (+7,1 points) et tient la latence, mais viole la contrainte de 10 Mo et exige un GPU que le cas temps réel ne justifie pas.
 
 **Quand le GPU devient pertinent :** traitement par lots à partir de 8 images pour `small_cnn` (optimum mesuré au batch 128, environ 93 000 images/s contre 9 000 sur CPU), ou dès qu'un modèle de la taille de ResNet-18 est nécessaire (rentable dès le batch 1, 17 fois le débit du CPU au batch 32).
