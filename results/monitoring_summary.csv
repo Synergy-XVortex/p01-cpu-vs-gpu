@@ -1,0 +1,6 @@
+phase,requests,latency_p50_ms,latency_p95_ms,throughput_img_s,error_rate,mean_confidence,confidence_drop,class_shift_tvd,alerts,proposed_action
+reference,500,0.6133500010037096,1.0460200017405432,1357.4322811979005,0.0,0.7699181943833828,0.0,0.0,none,Aucune
+nominal,500,0.4841499994654441,0.6783099996027883,2003.4627850312781,0.0,0.7897807591557503,-0.019862564772367475,0.068,none,Aucune
+drift_simulated,500,0.5409000004874542,0.7461599987436784,1877.9977542400088,0.0,0.807697669684887,-0.03777947530150416,0.774,class_shift_alert,"Distribution des classes prédites déplacée : vérifier la scène et la caméra, comparer à un échantillon annoté."
+cpu_contention,500,0.8473499983665533,62.077729999509714,94.98305758725397,0.0,0.7927004541754723,-0.022782259792089476,0.07800000000000001,latency_p95_alert,"Contrainte de 50 ms violée : délester ou basculer le flux sur le GPU en traitement par lots, vérifier la charge de la machine."
+invalid_inputs,500,0.3739000003406545,0.6543849998706719,2204.9065219588074,0.052,0.7747490725122423,-0.004830878128859517,0.048877637130801704,error_rate_alert,"Taux d'erreurs > 1 % : rejeter et journaliser les entrées invalides, vérifier la source (caméra, format d'image)."

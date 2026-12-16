@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "p01-cpu-vs-gpu"
+version = "1.0.0"
+description = "P01 - Vision Edge temps réel : CPU vs GPU (Architectures de l'IA, ESEO)"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The CLI package app/ lives at the repository root, outside src/.
+pythonpath = ["."]
