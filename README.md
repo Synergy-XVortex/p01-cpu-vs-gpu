@@ -149,6 +149,8 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 | Benchmark réduit | `python scripts/benchmark_quick.py` | `results/quick_benchmark.csv` : batchs 1, 8, 32, 30 mesures chacun, CPU et GPU si disponible |
 | Scénario de monitoring | `python scripts/monitor.py` | `results/monitoring_log.csv`, `results/monitoring_summary.csv`, `results/figures/monitoring.png` |
 
+**Instructions testées** le 15/12/2026 sur la machine de mesure (Windows 11, GPU) et le 16/12/2026 sur un clone neuf du tag, dans un environnement vierge (Linux, Python 3.13, sans GPU) : tests, CLI et benchmark réduit fonctionnent sans réentraînement.
+
 `examples/` contient une image de test CIFAR-10 par classe, exportée par `python scripts/export_examples.py`. `scripts/monitor.py` télécharge CIFAR-10 dans `data/` s'il est absent.
 
 ### Étude complète
@@ -349,7 +351,7 @@ La variante GPU dépasse la cible mémoire : le contexte CUDA ajoute environ 260
 | G3 · Optimisation | PASS | [Résultats](#6-résultats-et-comparaison-cpugpu-g2-g3) ; [`comparison_cpu_gpu.csv`](results/comparison_cpu_gpu.csv) ; [`crossover.csv`](results/crossover.csv) ; figures |
 | G4 · Déploiement | PASS | [Déploiement](#7-déploiement-g4) ; `src/p01/pipeline.py` ; `app/predict.py` ; `tests/` ; `examples/` |
 | G5 · Monitoring | PASS | [Monitoring](#8-monitoring-g5) ; `scripts/monitor.py` ; [`monitoring_log.csv`](results/monitoring_log.csv) ; [`monitoring_summary.csv`](results/monitoring_summary.csv) ; [figure](results/figures/monitoring.png) ; `tests/test_monitoring.py` |
-| G6 · Décision | PASS | [Tableau KPI](#9-tableau-kpi-final) ; [Décision](#11-décision-darchitecture) ; schémas de la [section 2](#2-architecture) ; notebook section 8.6 |
+| G6 · Décision | PASS | [Tableau KPI](#9-tableau-kpi-final) ; [instructions testées](#4-installation-et-reproduction) ; [Décision](#11-décision-darchitecture) ; schémas de la [section 2](#2-architecture) ; notebook section 8.6 |
 
 ## 11. Décision d'architecture
 
