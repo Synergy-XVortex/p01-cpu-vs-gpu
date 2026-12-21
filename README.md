@@ -7,9 +7,23 @@
 | Étudiant | **Clément Vongsanga** — projet réalisé **seul** (pas de binôme) |
 | Version de remise | Tag `v1.0-rendu` ; le SHA du commit correspondant est indiqué lors du dépôt sur Moodle |
 
+## En bref
+
+**Ce que fait le projet :** il classe des images CIFAR-10 (10 classes, 32×32) avec le même modèle sur CPU puis sur GPU, et mesure la latence, le débit et la mémoire des deux pour savoir quand le GPU vaut vraiment la peine.
+
 **Question traitée :** à partir de quelle charge de calcul un GPU devient-il réellement pertinent pour classer des images, et pourquoi ?
 
 **Réponse courte :** sur la machine de mesure, le GPU devient plus rapide à partir d'un batch de 8 images pour un petit CNN, et dès la première image pour ResNet-18. Pour le cas temps réel visé (une image à la fois), l'architecture retenue est le **petit CNN sur CPU** : toutes ses cibles sont atteintes, et le GPU n'y apporte rien (speedup de 0,73 dans l'étude, de 1,22 au benchmark réduit : un écart sous la précision des mesures). Détails : [Décision](#11-décision-darchitecture).
+
+**Essayer en quelques minutes** (après avoir installé PyTorch, voir la [section 4](#4-installation-et-reproduction)) :
+
+```bash
+pip install -r requirements.txt && pip install -e .   # installer le projet
+pytest                                                # lancer les tests
+python -m app.predict examples/cat.png                # classer une image : classe, confiance, latence
+```
+
+**Où trouver quoi :** l'étude complète est dans `P01_cpu_vs_gpu.ipynb`, les mesures et les figures dans `results/`, et le code de déploiement dans `src/p01/` et `app/`.
 
 ## Sommaire
 
